@@ -1,0 +1,94 @@
+# ============================================================
+# FASE TUGAS 2: BASELINE MODEL + INTERPRETASI
+# FASE UAS: TUNING, ENSEMBLE, EVALUASI MENDALAM
+# ============================================================
+ 
+from sklearn.tree import DecisionTreeClassifier, plot_tree
+from sklearn.naive_bayes import GaussianNB
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import GridSearchCV
+from sklearn.metrics import (accuracy_score, classification_report,
+                             confusion_matrix, ConfusionMatrixDisplay)
+ 
+# ── BASELINE MODEL ──
+dt_model = DecisionTreeClassifier(random_state=42)
+dt_model.fit(X_train, y_train)
+nb_model = GaussianNB()
+nb_model.fit(X_train, y_train)
+ 
+y_pred_dt = dt_model.predict(X_test)
+y_pred_nb = nb_model.predict(X_test)
+ 
+# ── VISUALISASI DECISION TREE ──
+plt.figure(figsize=(20, 10))
+plot_tree(dt_model, max_depth=3,
+          feature_names=list(X_train.columns),
+          class_names=['Tidak Lulus', 'Lulus'],
+          filled=True, rounded=True, fontsize=10)
+plt.title('Decision Tree — Student Performance Dataset')
+plt.savefig('decision_tree.png', dpi=150, bbox_inches='tight')
+plt.show()
+ 
+# ── HYPERPARAMETER TUNING ──
+param_grid = {
+    'max_depth'        : [3, 5, 7, 10, None],
+    'min_samples_split': [2, 5, 10, 20],
+    'min_samples_leaf' : [1, 2, 5, 10],
+    'criterion'        : ['gini', 'entropy']
+}
+grid_search = GridSearchCV(
+    DecisionTreeClassifier(random_state=42),
+    param_grid, cv=5, scoring='f1_macro', n_jobs=-1)
+grid_search.fit(X_train, y_train)
+print('Best Params:', grid_search.best_params_)
+ 
+y_pred_tuned = grid_search.best_estimator_.predict(X_test)
+ 
+# ── RANDOM FOREST ──
+rf_model = RandomForestClassifier(
+    n_estimators=100, max_depth=10, random_state=42)
+rf_model.fit(X_train, y_train)
+y_pred_rf = rf_model.predict(X_test)
+ 
+# ── EVALUASI LENGKAP ──
+for name, (model, y_pred) in {
+    'DT Baseline' : (dt_model, y_pred_dt),
+    'DT Tuned'    : (grid_search.best_estimator_, y_pred_tuned),
+    'Naive Bayes' : (nb_model, y_pred_nb),
+    'Random Forest': (rf_model, y_pred_rf),
+}.items():
+    train_acc = model.score(X_train, y_train)
+    test_acc  = accuracy_score(y_test, y_pred)
+    print(f'\n=== {name} ===')
+    print(f'Train: {train_acc:.4f} | Test: {test_acc:.4f}
+           Gap: {abs(train_acc-test_acc):.4f}')
+    print(classification_report(y_test, y_pred,
+          target_names=['Tidak Lulus','Lulus']))
+ 
+# ── CONFUSION MATRIX VISUALISASI ──
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+for ax, (y_pred, title) in zip(axes, [
+    (y_pred_nb, 'Naive Bayes'),
+    (y_pred_rf, 'Random Forest')]):
+    cm = confusion_matrix(y_test, y_pred)
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', ax=ax,
+        xticklabels=['Tidak Lulus','Lulus'],
+        yticklabels=['Tidak Lulus','Lulus'])
+    ax.set_title(f'Confusion Matrix — {title}')
+    ax.set_ylabel('Aktual'); ax.set_xlabel('Prediksi')
+plt.tight_layout()
+plt.savefig('confusion_matrices.png', dpi=150); plt.show()
+ 
+# ── BAR CHART PERBANDINGAN AKURASI ──
+import numpy as np
+model_names = ['DT Baseline','DT Tuned','Naive Bayes','Random Forest']
+train_accs  = [1.0000, 1.0000, 0.9692, 1.0000]
+test_accs   = [1.0000, 1.0000, 0.9631, 1.0000]
+x = np.arange(len(model_names))
+plt.figure(figsize=(10,6))
+plt.bar(x-0.2, train_accs, 0.4, label='Training', color='steelblue')
+plt.bar(x+0.2, test_accs,  0.4, label='Testing',  color='orange')
+plt.xticks(x, model_names); plt.ylim(0.9, 1.02)
+plt.title('Perbandingan Akurasi Training vs Testing')
+plt.ylabel('Akurasi'); plt.legend(); plt.tight_layout()
+plt.savefig('accuracy_comparison.png', dpi=150); plt.show()
